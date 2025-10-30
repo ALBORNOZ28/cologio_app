@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplicación de Colegio</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        h1 { color: #2c3e50; }
+        form, table { margin-bottom: 30px; border: 1px solid #ccc; padding: 15px; border-radius: 5px; }
+        input, select, button { padding: 8px; margin: 5px 0; display: block; width: 100%; box-sizing: border-box; }
+        button { background-color: #3498db; color: white; border: none; cursor: pointer; }
+        button:hover { background-color: #2980b9; }
+        .success { color: green; }
+        .error { color: red; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #ecf0f1; }
+    </style>
+</head>
+<body>
+
+    <h1>📝 Aplicación de Colegio - Gestión de Alumnos</h1>
+
+    <form id="alumnoForm">
+        <h2>Ingreso/Edición de Alumno</h2>
+        <input type="hidden" id="cod_alumno_original">
+
+        <label for="cod_alumno">Código de Alumno:</label>
+        <input type="text" id="cod_alumno" required>
+
+        <label for="nombre_alumno">Nombre de Alumno:</label>
+        <input type="text" id="nombre_alumno" required>
+
+        <label for="nombre_curso">Nombre de Curso:</label>
+        <input type="text" id="nombre_curso" required>
+
+        <label for="nota1">Nota 1:</label>
+        <input type="number" id="nota1" min="0" max="20" required>
+
+        <label for="nota2">Nota 2:</label>
+        <input type="number" id="nota2" min="0" max="20" required>
+
+        <label for="nota3">Nota 3:</label>
+        <input type="number" id="nota3" min="0" max="20" required>
+
+        <label for="ciclo">Ciclo:</label>
+        <input type="text" id="ciclo" required>
+        
+        <p>Estado: **Aprobado o Desaprobado** (Se calcula automáticamente al guardar)</p>
+
+        <button type="submit" id="submitBtn">Guardar Registro</button>
+    </form>
+    
+    <div id="message" class="success"></div>
+
+    <h2>📊 Listado de Alumnos Registrados</h2>
+    <table id="alumnosTable">
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Nombre</th>
+                <th>Curso</th>
+                <th>N1</th>
+                <th>N2</th>
+                <th>N3</th>
+                <th>Promedio</th>
+                <th>Ciclo</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody>
+            </tbody>
+    </table>
+
+    <script>
+        // La URL base de nuestro servidor backend
+        const API_URL = 'http://localhost:3000/alumnos';
+        const form = document.getElementById('alumnoForm');
+        const tableBody = document.querySelector('#alumnosTable tbody');
+        const submitBtn = document.getElementById('submitBtn');
+        const messageDiv = document.getElementById('message');
+
+        /**
+         * Calcula el estado (Aprobado/Desaprobado) y el promedio.
+         * @param {number} n1 Nota 1
+         * @param {number} n2 Nota 2
+         * @param {number} n3 Nota 3
+         * @returns {{promedio: number, estado: string}}
+         */
+        function calcularEstado(n1, n2, n3) {
+            const promedio = Math.round((n1 + n2 + n3) / 3);
+            const estado = promedio >= 11 ? 'Aprobado' : 'Desaprobado'; // Asumiendo nota mínima 11 para aprobar
+            return { promedio, estado };
+        }
+
+        /**
+         * Carga y muestra la lista de alumnos.
+         */
+        async function loadAlumnos() {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error('Error al cargar los datos');
+                const alumnos = await response.json();
+                
+                tableBody.innerHTML = ''; // Limpiar la tabla
+
+                // Mínimo 5 registros de ejemplo si la lista está vacía
+                if (alumnos.length < 5) {
+                    console.log("Creando 5 registros de ejemplo...");
+                    await createInitialRecords(alumnos);
+                    await loadAlumnos(); // Volver a cargar después de crear
+                    return;
+                }
+
+                alumnos.forEach(alumno => {
+                    const { promedio, estado } = calcularEstado(alumno.nota1, alumno.nota2, alumno.nota3);
+
+                    const row = tableBody.insertRow();
+                    row.innerHTML = `
+                        <td>${alumno.cod_alumno}</td>
+                        <td>${alumno.nombre_alumno}</td>
+                        <td>${alumno.nombre_curso}</td>
+                        <td>${alumno.nota1}</td>
+                        <td>${alumno.nota2}</td>
+                        <td>${alumno.nota3}</td>
+                        <td>**${promedio}**</td>
+                        <td class="${estado === 'Aprobado' ? 'success' : 'error'}">**${estado}**</td>
+                        <td>${alumno.ciclo}</td>
+                        <td>
+                            <button onclick="editAlumno('${alumno.cod_alumno}')">Editar</button>
+                            <button onclick="deleteAlumno('${alumno.cod_alumno}')" style="background-color: #e74c3c;">Eliminar</button>
+                        </td>
+                    `;
+                });
+
+            } catch (error) {
+                console.error('Error:', error);
+                messageDiv.textContent = `❌ Error al cargar los alumnos: ${error.message}`;
+                messageDiv.className = 'error';
+            }
+        }
+        
+        /**
+         * Crea registros iniciales (ejemplo).
+         */
+        async function createInitialRecords(currentAlumnos) {
+            const initialData = [
+                { cod_alumno: 'A001', nombre_alumno: 'Ana García', nombre_curso: 'Cálculo', nota1: 15, nota2: 12, nota3: 17, ciclo: '2025-I' },
+                { cod_alumno: 'A002', nombre_alumno: 'Luis Pérez', nombre_curso: 'Programación', nota1: 8, nota2: 10, nota3: 9, ciclo: '2025-I' },
+                { cod_alumno: 'A003', nombre_alumno: 'Marta Sol', nombre_curso: 'Redes', nota1: 18, nota2: 19, nota3: 15, ciclo: '2025-II' },
+                { cod_alumno: 'A004', nombre_alumno: 'Carlos Rey', nombre_curso: 'Bases de Datos', nota1: 10, nota2: 11, nota3: 12, ciclo: '2025-I' },
+                { cod_alumno: 'A005', nombre_alumno: 'Sofía Díaz', nombre_curso: 'Algoritmos', nota1: 16, nota2: 16, nota3: 16, ciclo: '2025-II' }
+            ];
+
+            for (const data of initialData) {
+                 // Solo si no existe ya
+                if (!currentAlumnos.some(a => a.cod_alumno === data.cod_alumno)) {
+                    await fetch(API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(data)
+                    });
+                }
+            }
+        }
+
+        /**
+         * Maneja el envío del formulario (POST o PUT).
+         */
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const cod_alumno = document.getElementById('cod_alumno').value;
+            const cod_alumno_original = document.getElementById('cod_alumno_original').value;
+            const nombre_alumno = document.getElementById('nombre_alumno').value;
+            const nombre_curso = document.getElementById('nombre_curso').value;
+            const nota1 = parseInt(document.getElementById('nota1').value);
+            const nota2 = parseInt(document.getElementById('nota2').value);
+            const nota3 = parseInt(document.getElementById('nota3').value);
+            const ciclo = document.getElementById('ciclo').value;
+
+            const alumnoData = {
+                cod_alumno,
+                nombre_alumno,
+                nombre_curso,
+                nota1,
+                nota2,
+                nota3,
+                ciclo
+            };
+
+            let method = 'POST';
+            let url = API_URL;
+            let successMsg = 'Registro guardado exitosamente.';
+
+            // Si hay un 'cod_alumno_original', estamos en modo edición (PUT)
+            if (cod_alumno_original) {
+                method = 'PUT';
+                url = `${API_URL}/${cod_alumno_original}`;
+                successMsg = 'Registro actualizado exitosamente.';
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(alumnoData)
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    messageDiv.textContent = `✅ ${successMsg}`;
+                    messageDiv.className = 'success';
+                    form.reset(); // Limpiar formulario
+                    document.getElementById('cod_alumno_original').value = ''; // Limpiar el campo oculto
+                    document.getElementById('cod_alumno').readOnly = false; // Habilitar el código
+                    submitBtn.textContent = 'Guardar Registro';
+                    loadAlumnos(); // Recargar la lista
+                } else {
+                    messageDiv.textContent = `❌ Error: ${result.message || 'Error desconocido'}`;
+                    messageDiv.className = 'error';
+                }
+            } catch (error) {
+                messageDiv.textContent = `❌ Error de conexión: ${error.message}`;
+                messageDiv.className = 'error';
+            }
+        });
+
+        /**
+         * Carga los datos de un alumno en el formulario para editar.
+         * @param {string} cod_alumno El código del alumno a editar.
+         */
+        async function editAlumno(cod_alumno) {
+            try {
+                const response = await fetch(`${API_URL}/${cod_alumno}`);
+                if (!response.ok) throw new Error('Alumno no encontrado');
+                const alumno = await response.json();
+
+                // Llenar el formulario
+                document.getElementById('cod_alumno_original').value = alumno.cod_alumno;
+                document.getElementById('cod_alumno').value = alumno.cod_alumno;
+                document.getElementById('nombre_alumno').value = alumno.nombre_alumno;
+                document.getElementById('nombre_curso').value = alumno.nombre_curso;
+                document.getElementById('nota1').value = alumno.nota1;
+                document.getElementById('nota2').value = alumno.nota2;
+                document.getElementById('nota3').value = alumno.nota3;
+                document.getElementById('ciclo').value = alumno.ciclo;
+
+                // Bloquear la edición del código y cambiar el texto del botón
+                document.getElementById('cod_alumno').readOnly = true;
+                submitBtn.textContent = 'Actualizar Registro';
+
+            } catch (error) {
+                console.error('Error al cargar alumno para edición:', error);
+                messageDiv.textContent = `❌ Error al cargar alumno: ${error.message}`;
+                messageDiv.className = 'error';
+            }
+        }
+
+        /**
+         * Elimina un alumno.
+         * @param {string} cod_alumno El código del alumno a eliminar.
+         */
+        async function deleteAlumno(cod_alumno) {
+            if (!confirm(`¿Estás seguro de eliminar el registro del alumno ${cod_alumno}?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/${cod_alumno}`, {
+                    method: 'DELETE'
+                });
+
+                if (response.ok) {
+                    messageDiv.textContent = `✅ Registro ${cod_alumno} eliminado exitosamente.`;
+                    messageDiv.className = 'success';
+                    loadAlumnos(); // Recargar la lista
+                } else {
+                    const result = await response.json();
+                    messageDiv.textContent = `❌ Error al eliminar: ${result.message || 'Error desconocido'}`;
+                    messageDiv.className = 'error';
+                }
+            } catch (error) {
+                messageDiv.textContent = `❌ Error de conexión al eliminar: ${error.message}`;
+                messageDiv.className = 'error';
+            }
+        }
+
+        // Cargar los alumnos al inicio
+        document.addEventListener('DOMContentLoaded', loadAlumnos);
+    </script>
+</body>
+</html>
